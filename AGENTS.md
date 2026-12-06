@@ -3,6 +3,28 @@
 Important: changes here should be made only manually. You suggest user what to add here,
 but insertions should be done strictly manually.
 
+## Generic coding guidelines
+
+When implementing new code change, the workflow is as follows:
+- implement the change, using installed skills such as ponytail to confirm with user
+what you want to write and discuss chosen approach. Always prefer to implement code in small pieces,
+no more than 2-3 classes at once
+- run formatting and linting: first ensure that `clang-format` and `clang-tidy` are installed,
+then run them on files you changed (if changes regard cpp code):
+
+```
+clang-format -i @@files@@
+```
+
+and
+
+```
+clang-tidy -p build @@files@@
+```
+
+Do not apply auto-fixes from clang-tidy - first confirm with user that linting change is relevant. If not,
+ask to either disable check for that specific change that alerted it or disable clang-tidy check in this repo.
+
 ## Project overview
 
 Ventricle is a C++23 network simulator built with Meson. The source tree follows ns-3's module layout:
@@ -120,6 +142,13 @@ The code you should document is as follows:
 - Use GoogleTest for C++ tests and pytest for Python integration tests.
 - Put `TEST`, `TEST_F`, and `TEST_P` declarations at file scope; reserve namespaces for test fixtures and their helpers.
 - Link GoogleTest only into test targets. Tests using the ns-3 simulator must clean up simulator state between cases.
+
+For test names, please use the following naming pattern:
+- first, name starts with entity name being tested, for example: "Node-", "NodeGroup-" or "NetworkInterface-"
+- second, action name that is tested added into the middle, for example "-Sets-", "-ShouldFindAndReturnValue-", "-ReturnsError="
+- third, if relevant, finish the testcase name with condition that test runs under, for example "-WhenValueIsNullptr", "-WhenValueIsNotSet"
+
+Entities under anonymous namespace should have short comments describing their existence.
 
 ### Test suites
 

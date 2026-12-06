@@ -3,9 +3,12 @@ ventricle_core_dep = declare_dependency(
 	dependencies: ns3_dep,
 	include_directories: ventricle_include,
 	sources: files(
+		'contracts/identities.hpp',
 		'defs.hpp',
 		'error.hpp',
 		'type_glue.hpp',
 		'version.hpp',
 	),
 )
+
+subdir('tests')
