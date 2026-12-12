@@ -56,6 +56,7 @@ configuration = static_library(
     'ventricle-configuration',
     [
         configuration_identifiers,
+        'model/parser/context/parser_context.cpp',
         'model/parser/memory_identifiers_repository.cpp',
         'model/parser/nearest_scope_selection_policy.cpp',
         'model/parser/object_factory.cpp',
