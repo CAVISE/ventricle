@@ -2,3 +2,6 @@ Checks: '-*,bugprone-*,performance-*,portability-*,modernize-*,misc-include-clea
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(^|/)ventricle/(core|extensions)/.*'
 FormatStyle: file
+CheckOptions:
+  # ns-3's generated public headers forward to declarations in its source tree.
+  misc-include-cleaner.IgnoreHeaders: '(^|/)ns3/.*;(^|/)subprojects/ns-3[^/]*/.*'
