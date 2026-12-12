@@ -36,6 +36,8 @@
 
 namespace vcle {
 
+	class Error;
+
 	/**
 	 * @brief Polymorphic diagnostic payload retaining domain-specific error details.
 	 *
@@ -55,12 +57,22 @@ namespace vcle {
 
 	/**
 	 * @brief Owns a diagnostic message and exposes it through @ref IErrorInfo::string.
+	 *
+	 * Use @ref create to construct an @ref Error directly from a message or a checked format string.
 	 */
 	class StringErrorInfo : public IErrorInfo {
 	public:
 		explicit StringErrorInfo(std::string message)
 			: message_(std::move(message)) {
 		}
+
+		/// @brief Create an unchecked @ref Error owning @p message, preserving literal braces.
+		[[nodiscard]] static Error create(std::string message);
+
+		/// @brief Format a compile-time checked message and create an unchecked @ref Error owning it.
+		template <typename... Args>
+			requires(sizeof...(Args) > 0)
+		[[nodiscard]] static Error create(std::format_string<Args...> format, Args&&... args);
 
 		/* IErrorInfo implementation */
 		std::string_view string() const override {
@@ -417,6 +429,16 @@ namespace vcle {
 		std::unique_ptr<IErrorInfo> payload_;
 		bool checked_;
 	};
+
+	inline Error StringErrorInfo::create(std::string message) {
+		return Error(std::make_unique<StringErrorInfo>(std::move(message)));
+	}
+
+	template <typename... Args>
+		requires(sizeof...(Args) > 0)
+	Error StringErrorInfo::create(std::format_string<Args...> format, Args&&... args) {
+		return create(std::format(format, std::forward<Args>(args)...));
+	}
 
 	/**
 	 * @brief Represents a result value or an owned @ref Error.

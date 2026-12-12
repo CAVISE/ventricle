@@ -11,4 +11,10 @@ ventricle_core_dep = declare_dependency(
 	),
 )
 
+executable(
+	'ventricle',
+	'cmd/ventricle/main.cpp',
+	dependencies: ventricle_core_dep,
+)
+
 subdir('tests')

@@ -2,7 +2,7 @@
 
 #include <ventricle/core/defs.hpp>
 #include <ventricle/core/error.hpp>
-#include <ventricle/extensions/configuration/model/parser/parser_context.hpp>
+#include <ventricle/extensions/configuration/model/parser/context/parser_context.hpp>
 
 #include <cstdint>
 #include <string>
@@ -22,7 +22,7 @@ namespace vcle::config {
 	 * @ref create reports references through @ref ReferenceErrorInfo and resolves
 	 * @ref identifiers::typeId names through the ns-3 type registry. It constructs the selected
 	 * object and applies supplied attributes, including inherited ones, through
-	 * @ref ns3::ObjectBase::SetAttributeFailSafe. Each call supplies its own @ref IParserContext.
+	 * @ref ns3::ObjectBase::SetAttributeFailSafe. Each call supplies its own @ref ParserContext.
 	 */
 	class ObjectFactory {
 	public:
@@ -82,7 +82,7 @@ namespace vcle::config {
 		 * @note Model-specific string deserializers can terminate on malformed text even when
 		 * invoked through @ref ns3::ObjectBase::SetAttributeFailSafe.
 		 */
-		VCLE_NODISCARD Expected<ns3::Ptr<ns3::Object>> create(const glz::generic& definition, IParserContext& context);
+		VCLE_NODISCARD Expected<ns3::Ptr<ns3::Object>> create(const glz::generic& definition, ParserContext& context);
 
 	private:
 		ns3::ObjectFactory factory_;

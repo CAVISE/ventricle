@@ -1,6 +1,7 @@
 #include <ventricle/core/defs.hpp>
 #include <ventricle/core/error.hpp>
 #include <ventricle/extensions/configuration/identifiers.hpp>
+#include <ventricle/extensions/configuration/model/parser/context/parser_context.hpp>
 #include <ventricle/extensions/configuration/model/parser/object_factory.hpp>
 
 #include <cstddef>
@@ -153,7 +154,7 @@ namespace {
 
 } // namespace
 
-Expected<ns3::Ptr<ns3::Object>> ObjectFactory::create(const glz::generic& definition, VCLE_MAYBE_UNUSED IParserContext& context) {
+Expected<ns3::Ptr<ns3::Object>> ObjectFactory::create(const glz::generic& definition, VCLE_MAYBE_UNUSED ParserContext& context) {
 	if (!definition.is_object()) {
 		return makeError(std::errc::invalid_argument, "object definition must be a JSON object");
 	}
