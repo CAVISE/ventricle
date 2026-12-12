@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ventricle/extensions/configuration/model/parser/identifiers_repository.hpp>
+#include <ventricle/extensions/configuration/model/contracts/parser/identifiers_repository.hpp>
 
 #include <optional>
 

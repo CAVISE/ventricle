@@ -7,7 +7,7 @@
 
 #include <ventricle/core/defs.hpp>
 #include <ventricle/core/error.hpp>
-#include <ventricle/extensions/configuration/model/parser/context/parser_directive.hpp>
+#include <ventricle/extensions/configuration/model/contracts/parser/parser_directive.hpp>
 
 #include <concepts>
 #include <cstddef>

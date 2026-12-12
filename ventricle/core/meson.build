@@ -5,6 +5,7 @@ ventricle_core_dep = declare_dependency(
 	sources: files(
 		'contracts/identities.hpp',
 		'contracts/node.hpp',
+		'contracts/node_group.hpp',
 		'defs.hpp',
 		'error.hpp',
 		'type_glue.hpp',
