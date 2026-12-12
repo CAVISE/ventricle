@@ -4,6 +4,7 @@ ventricle_core_dep = declare_dependency(
 	include_directories: ventricle_include,
 	sources: files(
 		'contracts/identities.hpp',
+		'contracts/node.hpp',
 		'defs.hpp',
 		'error.hpp',
 		'type_glue.hpp',
