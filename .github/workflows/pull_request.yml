@@ -2,9 +2,6 @@ name: Code Quality
 
 on:
   pull_request:
-  push:
-    branches:
-      - trunk
   workflow_dispatch:
 
 permissions:
