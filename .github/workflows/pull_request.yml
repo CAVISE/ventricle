@@ -28,6 +28,11 @@ jobs:
     uses: CAVISE/pipelines/.github/workflows/python-black.yml@main
     with:
       changed-files-only: true
+      target-ref: >-
+        ${{ github.event.pull_request.base.sha ||
+            (github.ref == 'refs/heads/trunk' && 'HEAD^1') ||
+            'origin/trunk' }}
+      source-ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
   pre-commit:
     uses: CAVISE/pipelines/.github/workflows/python-pre-commit.yml@main
