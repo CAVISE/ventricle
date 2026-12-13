@@ -26,6 +26,8 @@ jobs:
 
   black:
     uses: CAVISE/pipelines/.github/workflows/python-black.yml@main
+    with:
+      changed-files-only: true
 
   pre-commit:
     uses: CAVISE/pipelines/.github/workflows/python-pre-commit.yml@main
