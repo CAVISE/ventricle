@@ -2,5 +2,13 @@
 
 from .async_executor import AsyncExector
 from .layout import FilesystemLayout, ProgramIOLayout
+from .log_assertions import DEFAULT_ERROR_PATTERN, LogBatch, LogFile
 
-__all__ = ['AsyncExector', 'FilesystemLayout', 'ProgramIOLayout']
+__all__ = [
+    'AsyncExector',
+    'FilesystemLayout',
+    'ProgramIOLayout',
+    'DEFAULT_ERROR_PATTERN',
+    'LogBatch',
+    'LogFile',
+]
