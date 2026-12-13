@@ -96,6 +96,16 @@ Format project sources (excluding downloaded subprojects) with:
 find ventricle -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format -i
 ```
 
+## C++ preferences
+
+C++ is a language that allows doing one thing in multiple ways. Whenever you come across a situation where multiple
+ways to implement certain thing arise, please confirm with user what approach they prefer and suggest adding this decision
+to this AGENTS file. For decisions, respect the following:
+
+- prefer ns3::Ptr everywhere you need pointers, as it integrates with ns3 better then standard ones (unique/shared)
+- prefer not to use auto unless code gives clear clue what type the variable is - like a pointer returning from dynamic cast
+or assignment from static_cast.
+
 ## Documenting code
 
 Use doxygen documenting style with doxygen commands starting with @. Use references in documentation

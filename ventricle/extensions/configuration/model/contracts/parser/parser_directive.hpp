@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include <ns3/simple-ref-count.h>
+
 #include <glaze/json/generic_fwd.hpp>
 
 namespace vcle::config {
@@ -15,8 +17,9 @@ namespace vcle::config {
 	 * Call @ref initialize before optionally applying @ref updateGlobally. Pair each successful @ref updateOnEntry with @ref updateOnExit to restore
 	 * the enclosing value. Failed operations leave the value and scope depth unchanged.
 	 * Lifecycle operations return @ref Error::success on success; a truthy @ref Error indicates failure.
+	 * Construct derived instances with @ref ns3::Create and retain them with @ref ns3::Ptr. Derived implementations share this reference count.
 	 */
-	class IParserDirective {
+	class IParserDirective : public ns3::SimpleRefCount<IParserDirective> {
 	public:
 		virtual ~IParserDirective() = default;
 
