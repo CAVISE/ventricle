@@ -8,6 +8,7 @@
 #include <string>
 
 #include <ns3/ptr.h>
+#include <ns3/simple-ref-count.h>
 
 namespace vcle::config {
 
@@ -24,8 +25,9 @@ namespace vcle::config {
 	 *
 	 * The repository copies pattern strings and retains hooks through @ref ns3::Ptr. Lookups return the registered instance, which may outlive the
 	 * repository. Failures carry @ref ErrorCode in an @ref EnumeratedErrorInfo payload. Calls are not synchronized.
+	 * Construct derived instances with @ref ns3::Create and retain them with @ref ns3::Ptr. Derived implementations share this reference count.
 	 */
-	class IHookRepository {
+	class IHookRepository : public ns3::SimpleRefCount<IHookRepository> {
 	public:
 		/// @brief Distinguishes registration and path-resolution failures.
 		enum class ErrorCode : std::int_fast8_t {

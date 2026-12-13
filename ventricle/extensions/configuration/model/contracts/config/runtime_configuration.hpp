@@ -5,6 +5,8 @@
 #include <ventricle/extensions/configuration/model/contracts/config/observable_groups.hpp>
 #include <ventricle/extensions/configuration/model/contracts/config/observable_nodes.hpp>
 
+#include <ns3/simple-ref-count.h>
+
 namespace vcle::config {
 
 	/**
@@ -15,8 +17,9 @@ namespace vcle::config {
 	 * @ref channels exposes every registered channel.
 	 *
 	 * Access follows the simulator-thread and lifetime contracts of @ref IObservableNodes, @ref IObservableGroups, and @ref IObservableChannels.
+	 * Construct derived instances with @ref ns3::Create and retain them with @ref ns3::Ptr. Derived implementations share this reference count.
 	 */
-	class IRuntimeConfiguration {
+	class IRuntimeConfiguration : public ns3::SimpleRefCount<IRuntimeConfiguration> {
 	public:
 		virtual ~IRuntimeConfiguration() = default;
 
