@@ -1,13 +1,11 @@
 """ASCII trace parser and assertion helpers for ns-3 simulation outputs."""
 
-from __future__ import annotations
-
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Optional, Protocol, Union
 
 
 class TraceEventType(StrEnum):
@@ -26,9 +24,43 @@ class TraceContext:
 
     raw_path: str
     trace_source: str
-    node_id: int | None = None
-    device_id: int | None = None
-    device_type: str | None = None
+    node_id: Optional[int] = None
+    device_id: Optional[int] = None
+    device_type: Optional[str] = None
+
+    _NODE_RE = re.compile(r"^/NodeList/(\d+)(?:/(.*))?$")
+    _DEVICE_RE = re.compile(r"^DeviceList/(\d+)(?:/(.*))?$")
+
+    @classmethod
+    def from_trace_str(cls, raw_path: str) -> "TraceContext":
+        normalized = raw_path.replace(r"\$", "$")
+        node_id: Optional[int] = None
+        device_id: Optional[int] = None
+        device_type: Optional[str] = None
+        remainder = normalized
+
+        node_match = cls._NODE_RE.match(remainder)
+        if node_match:
+            node_id = int(node_match.group(1))
+            remainder = node_match.group(2) or ""
+
+        device_match = cls._DEVICE_RE.match(remainder)
+        if device_match:
+            device_id = int(device_match.group(1))
+            remainder = device_match.group(2) or ""
+            if remainder.startswith("$"):
+                type_part, _, rest = remainder.partition("/")
+                device_type = type_part.lstrip("$")
+                remainder = rest
+
+        trace_source = remainder or normalized
+        return cls(
+            raw_path=raw_path,
+            trace_source=trace_source,
+            node_id=node_id,
+            device_id=device_id,
+            device_type=device_type,
+        )
 
 
 @dataclass
@@ -51,15 +83,15 @@ class TraceEvent:
     raw_line: str = ""
 
     @property
-    def node_id(self) -> int | None:
+    def node_id(self) -> Optional[int]:
         return self.context.node_id
 
     @property
-    def device_id(self) -> int | None:
+    def device_id(self) -> Optional[int]:
         return self.context.device_id
 
     @property
-    def payload_size(self) -> int | None:
+    def payload_size(self) -> Optional[int]:
         payload = self.get_header("Payload")
         if payload is None:
             return None
@@ -69,26 +101,25 @@ class TraceEvent:
     def has_header(self, name: str) -> bool:
         return self.get_header(name) is not None
 
-    def get_header(self, name: str) -> PacketChunk | None:
+    def get_header(self, name: str) -> Optional[PacketChunk]:
         for chunk in self.chunks:
             if chunk.name == name:
                 return chunk
         return None
 
 
-@runtime_checkable
 class TraceParser(Protocol):
     """Protocol for trace parsers supporting different trace output formats."""
 
     def parse_line(self, line: str) -> TraceEvent:
         """Parse a single trace record line."""
-        ...
+        raise NotImplementedError
 
     def parse_lines(self, lines: Iterable[str]) -> list[TraceEvent]:
         """Parse an iterable of trace lines, skipping blank lines."""
         ...
 
-    def parse_file(self, path: Path | str) -> list[TraceEvent]:
+    def parse_file(self, path: Union[Path, str]) -> list[TraceEvent]:
         """Read and parse all trace records from a file."""
         ...
 
@@ -96,22 +127,20 @@ class TraceParser(Protocol):
 class AsciiTraceParser:
     """Parser for ns-3 ASCII trace files."""
 
-    _NODE_RE = re.compile(r"^/NodeList/(\d+)(?:/(.*))?$")
-    _DEVICE_RE = re.compile(r"^DeviceList/(\d+)(?:/(.*))?$")
+    _LINE_RE = re.compile(r"^\s*(\S+)\s+(\S+)\s+(\S+)(?:\s+(.*?))?\s*$")
+    _CHUNK_RE = re.compile(r"([^\s()]+)\s*\(((?:[^()]+|\([^()]*\))*)\)")
     _KV_EQ_RE = re.compile(r"([A-Za-z0-9_./-]+)=([^\s,)]+)")
     _FLOW_RE = re.compile(r"([^\s()]+)\s*>\s*([^\s()]+)")
 
     def parse_line(self, line: str) -> TraceEvent:
-        stripped = line.strip()
-        if not stripped:
+        if not line or line.isspace():
             raise ValueError("Cannot parse an empty trace line")
 
-        parts = stripped.split(maxsplit=3)
-        if len(parts) < 3:
-            raise ValueError(f"Malformed ns-3 ASCII trace line: {stripped!r}")
+        match = self._LINE_RE.match(line)
+        if not match:
+            raise ValueError(f"Malformed ns-3 ASCII trace line: {line.strip()!r}")
 
-        event_token, timestamp_token, raw_path = parts[0], parts[1], parts[2]
-        packet_segment = parts[3] if len(parts) == 4 else ""
+        event_token, timestamp_token, raw_path, packet_segment = match.groups()
 
         try:
             event_type = TraceEventType(event_token)
@@ -125,7 +154,7 @@ class AsciiTraceParser:
                 f"Invalid timestamp in trace line: {timestamp_token!r}"
             ) from exc
 
-        context = self._parse_context(raw_path)
+        context = TraceContext.from_trace_str(raw_path)
         chunks = self._scan_chunks(packet_segment) if packet_segment else []
 
         return TraceEvent(
@@ -133,83 +162,24 @@ class AsciiTraceParser:
             timestamp=timestamp,
             context=context,
             chunks=chunks,
-            raw_line=stripped,
+            raw_line=line.strip(),
         )
 
     def parse_lines(self, lines: Iterable[str]) -> list[TraceEvent]:
-        events: list[TraceEvent] = []
-        for line in lines:
-            if line.strip():
-                events.append(self.parse_line(line))
-        return events
+        return [self.parse_line(line) for line in lines if line and not line.isspace()]
 
-    def parse_file(self, path: Path | str) -> list[TraceEvent]:
+    def parse_file(self, path: Union[Path, str]) -> list[TraceEvent]:
         file_path = Path(path)
-        with file_path.open(encoding="utf-8") as handle:
+        with file_path.open() as handle:
             return self.parse_lines(handle)
-
-    def _parse_context(self, raw_path: str) -> TraceContext:
-        normalized = raw_path.replace(r"\$", "$")
-        node_id: int | None = None
-        device_id: int | None = None
-        device_type: str | None = None
-        remainder = normalized
-
-        node_match = self._NODE_RE.match(remainder)
-        if node_match:
-            node_id = int(node_match.group(1))
-            remainder = node_match.group(2) or ""
-
-        device_match = self._DEVICE_RE.match(remainder)
-        if device_match:
-            device_id = int(device_match.group(1))
-            remainder = device_match.group(2) or ""
-            if remainder.startswith("$"):
-                type_part, _, rest = remainder.partition("/")
-                device_type = type_part.lstrip("$")
-                remainder = rest
-
-        trace_source = remainder or normalized
-        return TraceContext(
-            raw_path=raw_path,
-            trace_source=trace_source,
-            node_id=node_id,
-            device_id=device_id,
-            device_type=device_type,
-        )
 
     def _scan_chunks(self, packet_segment: str) -> list[PacketChunk]:
         chunks: list[PacketChunk] = []
-        idx = 0
-        length = len(packet_segment)
-
-        while idx < length:
-            while idx < length and packet_segment[idx].isspace():
-                idx += 1
-            if idx >= length:
-                break
-
-            open_paren = packet_segment.find("(", idx)
-            if open_paren == -1:
-                break
-
-            name = packet_segment[idx:open_paren].strip()
-            depth = 1
-            cursor = open_paren + 1
-
-            while cursor < length and depth > 0:
-                ch = packet_segment[cursor]
-                if ch == "(":
-                    depth += 1
-                elif ch == ")":
-                    depth -= 1
-                cursor += 1
-
-            raw_body = packet_segment[open_paren + 1 : cursor - 1].strip()
+        for match in self._CHUNK_RE.finditer(packet_segment):
+            name = match.group(1)
+            raw_body = match.group(2).strip()
             fields = self._parse_fields(name, raw_body)
             chunks.append(PacketChunk(name=name, raw_body=raw_body, fields=fields))
-            idx = cursor
-
         return chunks
 
     def _parse_fields(self, name: str, raw_body: str) -> dict[str, str]:
@@ -266,34 +236,36 @@ class TraceLog:
         self.events: list[TraceEvent] = list(events)
 
     @classmethod
-    def from_file(cls, path: Path | str, parser: TraceParser | None = None) -> TraceLog:
+    def from_file(
+        cls, path: Union[Path, str], parser: Optional[TraceParser] = None
+    ) -> "TraceLog":
         active_parser = parser if parser is not None else AsciiTraceParser()
         return cls(active_parser.parse_file(path))
 
     @classmethod
     def from_lines(
-        cls, lines: Iterable[str], parser: TraceParser | None = None
-    ) -> TraceLog:
+        cls, lines: Iterable[str], parser: Optional[TraceParser] = None
+    ) -> "TraceLog":
         active_parser = parser if parser is not None else AsciiTraceParser()
         return cls(active_parser.parse_lines(lines))
 
-    def filter(self, predicate: EventPredicate) -> TraceLog:
+    def filter(self, predicate: EventPredicate) -> "TraceLog":
         return TraceLog(ev for ev in self.events if predicate(ev))
 
-    def filter_by_event(self, event: TraceEventType | str) -> TraceLog:
+    def filter_by_event(self, event: Union[TraceEventType, str]) -> "TraceLog":
         target = TraceEventType(event)
         return self.filter(lambda ev: ev.event == target)
 
-    def filter_by_node(self, node_id: int) -> TraceLog:
+    def filter_by_node(self, node_id: int) -> "TraceLog":
         return self.filter(lambda ev: ev.node_id == node_id)
 
-    def filter_by_protocol(self, header_name: str) -> TraceLog:
+    def filter_by_protocol(self, header_name: str) -> "TraceLog":
         return self.filter(lambda ev: ev.has_header(header_name))
 
     def assert_no_drops(
         self,
-        node_id: int | None = None,
-        predicate: EventPredicate | None = None,
+        node_id: Optional[int] = None,
+        predicate: Optional[EventPredicate] = None,
     ) -> None:
         drops = self.filter_by_event(TraceEventType.DROP)
         if node_id is not None:
@@ -309,9 +281,9 @@ class TraceLog:
 
     def assert_packet_count(
         self,
-        event: TraceEventType | str,
+        event: Union[TraceEventType, str],
         expected_count: int,
-        predicate: EventPredicate | None = None,
+        predicate: Optional[EventPredicate] = None,
     ) -> None:
         matched = self.filter_by_event(event)
         if predicate is not None:
@@ -327,11 +299,11 @@ class TraceLog:
         self,
         src_ip: str,
         dst_ip: str,
-        protocol: str | None = None,
-        tx_event: TraceEventType | str = TraceEventType.ENQUEUE,
-        rx_event: TraceEventType | str = TraceEventType.RECEIVE,
+        protocol: Optional[str] = None,
+        tx_event: Union[TraceEventType, str] = TraceEventType.ENQUEUE,
+        rx_event: Union[TraceEventType, str] = TraceEventType.RECEIVE,
     ) -> None:
-        expected_headers: dict[str, dict[str, str] | None] = {
+        expected_headers: dict[str, Optional[dict[str, str]]] = {
             "ns3::Ipv4Header": {"src": src_ip, "dst": dst_ip},
         }
         if protocol is not None:
@@ -345,10 +317,10 @@ class TraceLog:
 
     def assert_delivery_with_headers(
         self,
-        expected_headers: Mapping[str, Mapping[str, str] | None],
-        tx_event: TraceEventType | str = TraceEventType.ENQUEUE,
-        rx_event: TraceEventType | str = TraceEventType.RECEIVE,
-        predicate: EventPredicate | None = None,
+        expected_headers: Mapping[str, Optional[Mapping[str, str]]],
+        tx_event: Union[TraceEventType, str] = TraceEventType.ENQUEUE,
+        rx_event: Union[TraceEventType, str] = TraceEventType.RECEIVE,
+        predicate: Optional[EventPredicate] = None,
         min_received: int = 1,
     ) -> None:
         """Assert that packets matching expected headers (and optional predicate) were sent and received."""
@@ -377,9 +349,9 @@ class TraceLog:
     def assert_custom_delivery(
         self,
         tx_predicate: EventPredicate,
-        rx_predicate: EventPredicate | None = None,
-        tx_event: TraceEventType | str = TraceEventType.ENQUEUE,
-        rx_event: TraceEventType | str = TraceEventType.RECEIVE,
+        rx_predicate: Optional[EventPredicate] = None,
+        tx_event: Union[TraceEventType, str] = TraceEventType.ENQUEUE,
+        rx_event: Union[TraceEventType, str] = TraceEventType.RECEIVE,
         min_received: int = 1,
     ) -> None:
         """Assert delivery using user-supplied checking functions (for IP or non-IP/V2X protocols)."""

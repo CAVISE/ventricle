@@ -23,8 +23,10 @@ SAMPLE_TRACE_LINES = [
 
 
 def test_ascii_trace_parser_implements_protocol() -> None:
-    parser = AsciiTraceParser()
-    assert isinstance(parser, TraceParser)
+    parser: TraceParser = AsciiTraceParser()
+    assert hasattr(parser, "parse_line")
+    assert hasattr(parser, "parse_lines")
+    assert hasattr(parser, "parse_file")
 
 
 def test_parse_line_extracts_context_and_nested_headers() -> None:
