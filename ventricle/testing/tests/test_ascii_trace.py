@@ -1,7 +1,5 @@
 """Unit tests for ns-3 ASCII trace parser and assertion helpers."""
 
-from __future__ import annotations
-
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,37 +11,46 @@ from ventricle.testing.ascii_trace import (
     TraceLog,
 )
 
-STATIC_DIR = Path(__file__).parent / "static"
+
+@pytest.fixture
+def static_dir() -> Path:
+    return Path(__file__).parent / "static"
 
 
 @pytest.fixture
-def sample_trace_lines() -> Iterator[list[str]]:
-    with (STATIC_DIR / "sample_trace.txt").open() as handle:
+def csma_arp_udp_trace_lines(static_dir: Path) -> Iterator[list[str]]:
+    with (static_dir / "csma_arp_udp_trace.txt").open() as handle:
         yield handle.read().splitlines()
 
 
 @pytest.fixture
-def sample_udp_enqueue_line(sample_trace_lines: list[str]) -> str:
-    return sample_trace_lines[3]
+def csma_udp_enqueue_line(csma_arp_udp_trace_lines: list[str]) -> str:
+    return csma_arp_udp_trace_lines[3]
 
 
 @pytest.fixture
-def v2x_trace_lines() -> Iterator[list[str]]:
-    with (STATIC_DIR / "v2x_trace.txt").open() as handle:
+def ipv4_transmit_line(static_dir: Path) -> Iterator[str]:
+    with (static_dir / "ipv4_transmit_trace.txt").open() as handle:
+        yield handle.read().strip()
+
+
+@pytest.fixture
+def wave_wsmp_trace_lines(static_dir: Path) -> Iterator[list[str]]:
+    with (static_dir / "wave_wsmp_trace.txt").open() as handle:
         yield handle.read().splitlines()
 
 
 @pytest.fixture
-def drop_trace_lines() -> Iterator[list[str]]:
-    with (STATIC_DIR / "drop_trace.txt").open() as handle:
+def csma_mac_rx_drop_trace_lines(static_dir: Path) -> Iterator[list[str]]:
+    with (static_dir / "csma_mac_rx_drop_trace.txt").open() as handle:
         yield handle.read().splitlines()
 
 
 def test_parse_line_extracts_context_and_nested_headers(
-    sample_udp_enqueue_line: str,
+    csma_udp_enqueue_line: str,
 ) -> None:
     parser = AsciiTraceParser()
-    event = parser.parse_line(sample_udp_enqueue_line)
+    event = parser.parse_line(csma_udp_enqueue_line)
 
     assert event.event == TraceEventType.ENQUEUE
     assert event.timestamp == pytest.approx(1.0184)
@@ -67,10 +74,9 @@ def test_parse_line_extracts_context_and_nested_headers(
     assert udp.fields["dst"] == "9"
 
 
-def test_parse_line_handles_transmit_events() -> None:
+def test_parse_line_handles_transmit_events(ipv4_transmit_line: str) -> None:
     parser = AsciiTraceParser()
-    line = "t 2.5 /NodeList/4/$ns3::Ipv4L3Protocol/Tx ns3::Ipv4Header (ttl 64 id 1 protocol 17 10.0.0.1 > 10.0.0.2) Payload (size=64)"
-    event = parser.parse_line(line)
+    event = parser.parse_line(ipv4_transmit_line)
 
     assert event.event == TraceEventType.TRANSMIT
     assert event.node_id == 4
@@ -96,8 +102,8 @@ def test_parse_line_rejects_invalid_inputs() -> None:
         parser.parse_line("+ not_a_float /NodeList/0/Tx ns3::Header (a=1)")
 
 
-def test_parse_lines_skips_blank_lines(sample_trace_lines: list[str]) -> None:
-    lines = [sample_trace_lines[0], "", "   ", sample_trace_lines[2]]
+def test_parse_lines_skips_blank_lines(csma_arp_udp_trace_lines: list[str]) -> None:
+    lines = [csma_arp_udp_trace_lines[0], "", "   ", csma_arp_udp_trace_lines[2]]
 
     log = TraceLog.from_lines(lines)
     assert len(log.events) == 2
@@ -106,9 +112,9 @@ def test_parse_lines_skips_blank_lines(sample_trace_lines: list[str]) -> None:
 
 
 def test_tracelog_assertions_for_ip_and_headers(
-    sample_trace_lines: list[str],
+    csma_arp_udp_trace_lines: list[str],
 ) -> None:
-    log = TraceLog.from_lines(sample_trace_lines)
+    log = TraceLog.from_lines(csma_arp_udp_trace_lines)
 
     log.assert_no_drops()
     log.assert_packet_count(TraceEventType.ENQUEUE, 2)
@@ -129,10 +135,10 @@ def test_tracelog_assertions_for_ip_and_headers(
     )
 
 
-def test_tracelog_custom_predicate_for_non_ip_v2x_packets(
-    v2x_trace_lines: list[str],
+def test_tracelog_custom_predicate_for_wave_wsmp_packets(
+    wave_wsmp_trace_lines: list[str],
 ) -> None:
-    log = TraceLog.from_lines(v2x_trace_lines)
+    log = TraceLog.from_lines(wave_wsmp_trace_lines)
 
     log.assert_custom_delivery(
         tx_predicate=lambda ev: (
@@ -165,8 +171,10 @@ def test_tracelog_custom_predicate_for_non_ip_v2x_packets(
         )
 
 
-def test_tracelog_assertions_raise_on_failure(drop_trace_lines: list[str]) -> None:
-    log = TraceLog.from_lines(drop_trace_lines)
+def test_tracelog_assertions_raise_on_failure(
+    csma_mac_rx_drop_trace_lines: list[str],
+) -> None:
+    log = TraceLog.from_lines(csma_mac_rx_drop_trace_lines)
 
     with pytest.raises(AssertionError, match="found 1 drop"):
         log.assert_no_drops(node_id=1)
