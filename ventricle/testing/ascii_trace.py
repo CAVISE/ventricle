@@ -117,11 +117,11 @@ class TraceParser(Protocol):
 
     def parse_lines(self, lines: Iterable[str]) -> list[TraceEvent]:
         """Parse an iterable of trace lines, skipping blank lines."""
-        ...
+        raise NotImplementedError
 
     def parse_file(self, path: Union[Path, str]) -> list[TraceEvent]:
         """Read and parse all trace records from a file."""
-        ...
+        raise NotImplementedError
 
 
 class AsciiTraceParser:
@@ -133,9 +133,6 @@ class AsciiTraceParser:
     _FLOW_RE = re.compile(r"([^\s()]+)\s*>\s*([^\s()]+)")
 
     def parse_line(self, line: str) -> TraceEvent:
-        if not line or line.isspace():
-            raise ValueError("Cannot parse an empty trace line")
-
         match = self._LINE_RE.match(line)
         if not match:
             raise ValueError(f"Malformed ns-3 ASCII trace line: {line.strip()!r}")
