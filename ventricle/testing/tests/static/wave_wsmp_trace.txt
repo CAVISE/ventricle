@@ -1,0 +1,2 @@
++ 0.100 /NodeList/0/DeviceList/0/$ns3::WaveNetDevice/Tx ns3::EthernetHeader (length/type=0x88dc, source=00:00:00:00:00:0a, destination=ff:ff:ff:ff:ff:ff) ns3::WsmpHeader (psid=32) Payload (size=120)
+r 0.102 /NodeList/1/DeviceList/0/$ns3::WaveNetDevice/Rx ns3::EthernetHeader (length/type=0x88dc, source=00:00:00:00:00:0a, destination=ff:ff:ff:ff:ff:ff) ns3::WsmpHeader (psid=32) Payload (size=120)

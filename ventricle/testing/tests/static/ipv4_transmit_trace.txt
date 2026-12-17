@@ -1,0 +1,1 @@
+t 2.5 /NodeList/4/$ns3::Ipv4L3Protocol/Tx ns3::Ipv4Header (ttl 64 id 1 protocol 17 10.0.0.1 > 10.0.0.2) Payload (size=64)
