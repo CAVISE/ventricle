@@ -1,12 +1,21 @@
+#include <ventricle/core/error.hpp>
 #include <ventricle/extensions/configuration/identifiers.hpp>
 #include <ventricle/extensions/configuration/model/holders.hpp>
 #include <ventricle/extensions/configuration/model/schema.hpp>
 #include <ventricle/extensions/configuration/model/schema_context.hpp>
 
-#include <format>
+#include <expected>
 #include <memory>
 #include <set>
+#include <span>
+#include <string>
+#include <system_error>
 #include <utility>
+
+#include <ns3/type-id.h>
+
+#include <glaze/json/schema.hpp>
+#include <glaze/json/write.hpp>
 
 using namespace vcle;
 
@@ -76,6 +85,26 @@ Expected<std::string> vcle::config::generateSchema(std::span<const ns3::TypeId> 
 	for (const auto name : holderNames) {
 		(*root.properties)[name] = holder;
 	}
+
+	glz::schema nodeDefinition;
+	nodeDefinition.type = "object";
+	nodeDefinition.properties.emplace();
+	(*nodeDefinition.properties)[identifiers::applications].type = "array";
+	(*nodeDefinition.properties)[identifiers::netDevices].type = "array";
+
+	glz::schema namedNode;
+	namedNode.type = "object";
+	namedNode.minProperties = 1;
+	namedNode.maxProperties = 1;
+	namedNode.additionalProperties = std::make_shared<glz::schema>(std::move(nodeDefinition));
+
+	glz::schema& nodes = (*root.properties)[identifiers::nodes];
+	nodes = glz::schema{
+		.description = "List of named node definitions with unique IDs. Application and network device setup is not implemented yet.",
+		.type = "array",
+		.items = std::make_shared<glz::schema>(std::move(namedNode))
+	};
+	// shortcut: Glaze cannot express propertyNames, validate named-entry keys in NodeListHook until schema support is available.
 
 	auto out = glz::write_json(root);
 	if (!out.has_value()) {
