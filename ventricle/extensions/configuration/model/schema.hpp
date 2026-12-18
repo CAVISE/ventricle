@@ -19,7 +19,11 @@ namespace vcle::config {
 	 * instead accept objects containing a required @ref identifiers::typeId alongside the
 	 * attribute values. A registered type name may also be used as a named entry.
 	 * The collections listed in
-	 * @ref detail::holderNames expose the same entry forms without recursively nesting holders.
+	 * @ref detail::holderNames expose the same entry forms without recursively nesting holders, except nodes.
+	 * Nodes accept a list of single-member objects nesting each node's definition beneath its name.
+	 * Node names start with an ASCII letter and continue with ASCII letters, digits, or hyphens.
+	 * Application and net-device sections are placeholder lists. Named-entry key validation, duplicate names, and unsupported references are
+	 * checked by the parser rather than the schema.
 	 *
 	 * Includes inherited attributes that support construction and have setters, using their
 	 * original initial values as defaults without constructing model objects. Obsolete attributes
