@@ -1,57 +1,25 @@
 """Assertions over captured stdout/stderr files."""
 
 import re
-from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterator, Optional, TypeAlias
+from types import TracebackType
+from typing import Callable, Iterator, Optional, Protocol
 
-# Line predicate, description for the error message and required match count.
-_Expectation: TypeAlias = tuple[Callable[[str], bool], str, Optional[int]]
 DEFAULT_ERROR_PATTERN = r'(?i)\b(error|warn|warning|fatal)\b'
 
 
-class _LogAssertions:
-    """Assertions shared by immediate and batched checks."""
+class LineProvider(Protocol):
+    """Anything that can yield log lines, without line terminators."""
 
-    def assert_line(self, expected: str, times: Optional[int] = None) -> None:
-        self._expect((lambda line: line == expected, f'line {expected!r}', times))
-
-    def assert_contains(self, substring: str, times: Optional[int] = None) -> None:
-        self._expect(
-            (lambda line: substring in line, f'substring {substring!r}', times)
-        )
-
-    def assert_matches(self, pattern: str, times: Optional[int] = None) -> None:
-        regex = re.compile(pattern)
-        self._expect(
-            (lambda line: regex.search(line) is not None, f'regex {pattern!r}', times)
-        )
-
-    def assert_no_errors(self, pattern: str = DEFAULT_ERROR_PATTERN) -> None:
-        self.assert_matches(pattern, times=0)
-
-    def _expect(self, expectation: _Expectation) -> None:
-        raise NotImplementedError
+    def lines(self) -> Iterator[str]: ...
 
 
-class LogBatch(_LogAssertions):
-    """Collect expectations to be checked together."""
-
-    def __init__(self):
-        self.expectations: list[_Expectation] = []
-
-    def _expect(self, expectation: _Expectation) -> None:
-        self.expectations.append(expectation)
-
-
-class LogFile(_LogAssertions):
+class LogFile:
     """
-    A captured output file, read lazily line by line.
+    Provide the lines of a captured output file, read lazily one by one.
 
-    Use assert_* for a single check, or a batch to check many in one pass:
-
-        with LogFile(path).success_batch() as batch:
-            batch.assert_contains('packet', times=2)
+    It only reads; assertions live in @ref LogAssertions and @ref LogBatch.
     """
 
     def __init__(self, path: Path):
@@ -62,61 +30,184 @@ class LogFile(_LogAssertions):
             for line in file:
                 yield line.rstrip('\n')
 
-    @contextmanager
-    def batch(self) -> Iterator[LogBatch]:
-        """Check all expectations in one pass when the block exits."""
-        batch = LogBatch()
-        yield batch
-        self._check(batch.expectations)
+    def __str__(self) -> str:
+        return str(self.path)
 
-    @contextmanager
-    def success_batch(
-        self, error_pattern: str = DEFAULT_ERROR_PATTERN
-    ) -> Iterator[LogBatch]:
-        """Batch that also requires the log to have no errors or warnings."""
-        with self.batch() as batch:
-            batch.assert_no_errors(error_pattern)
-            yield batch
 
-    @contextmanager
-    def failure_batch(
-        self, only_expected: bool = False, error_pattern: str = DEFAULT_ERROR_PATTERN
-    ) -> Iterator[LogBatch]:
-        """
-        Batch for unhappy paths, normally used on stderr.
+@dataclass(frozen=True)
+class _Expectation:
+    """A condition on lines and how many lines must satisfy it."""
 
-        With only_expected, every error line must satisfy one of the expectations.
-        """
-        with self.batch() as batch:
-            yield batch
+    predicate: Callable[[str], bool]
+    description: str
+    times: Optional[int] = None
 
-            if only_expected:
-                error = re.compile(error_pattern)
-                expected = [predicate for predicate, _, _ in batch.expectations]
-                batch._expect(
-                    (
-                        lambda line: error.search(line) is not None
-                        and not any(predicate(line) for predicate in expected),
-                        'unexpected error line',
-                        0,
-                    )
-                )
+    def failure(self, found: int) -> Optional[str]:
+        """Return a failure message for the matched line count, or None."""
+        if self.times is None:
+            satisfied, expected = found > 0, 'at least 1'
+        else:
+            satisfied, expected = found == self.times, f'exactly {self.times}'
 
-    def _expect(self, expectation: _Expectation) -> None:
-        self._check([expectation])
+        if satisfied:
+            return None
+        return f'{self.description}: expected {expected}, found {found}'
 
-    def _check(self, expectations: list[_Expectation]) -> None:
+
+class LogBatch:
+    """
+    Collect expectations and check them all in one pass when the block exits.
+
+    Nothing is read until the context exits. An exception raised inside the
+    block is propagated as is, without checking.
+
+        with LogBatch(LogFile(path)) as batch:
+            batch.assert_line('node started')
+            batch.assert_contains('packet', times=2)
+    """
+
+    def __init__(
+        self, source: LineProvider, error_pattern: str = DEFAULT_ERROR_PATTERN
+    ):
+        self._source = source
+        self._error_pattern = error_pattern
+        self._expectations: list[_Expectation] = []
+
+    def __enter__(self) -> 'LogBatch':
+        return self
+
+    def __exit__(
+        self,
+        exc_type: Optional[type[BaseException]],
+        exc: Optional[BaseException],
+        traceback: Optional[TracebackType],
+    ) -> None:
+        if exc_type is None:
+            self.verify()
+
+    def assert_line(self, expected: str, times: Optional[int] = None) -> None:
+        self._add(lambda line: line == expected, f'line {expected!r}', times)
+
+    def assert_contains(self, substring: str, times: Optional[int] = None) -> None:
+        self._add(lambda line: substring in line, f'substring {substring!r}', times)
+
+    def assert_matches(self, pattern: str, times: Optional[int] = None) -> None:
+        regex = re.compile(pattern)
+        self._add(
+            lambda line: regex.search(line) is not None, f'regex {pattern!r}', times
+        )
+
+    def assert_no_errors(self, pattern: Optional[str] = None) -> None:
+        self.assert_matches(pattern or self._error_pattern, times=0)
+
+    def verify(self) -> None:
+        """Read the source once and raise one AssertionError listing all failures."""
+        expectations = self._expectations_to_check()
         found = [0] * len(expectations)
-        for line in self.lines():
-            for index, (predicate, _, _) in enumerate(expectations):
-                found[index] += predicate(line)
 
-        failures = []
-        for count, (_, description, times) in zip(found, expectations):
-            passed = count > 0 if times is None else count == times
-            if not passed:
-                expected = 'at least 1' if times is None else f'exactly {times}'
-                failures.append(f'{description}: expected {expected}, found {count}')
+        for line in self._source.lines():
+            for index, expectation in enumerate(expectations):
+                found[index] += int(expectation.predicate(line))
 
+        failures = [
+            message
+            for expectation, count in zip(expectations, found)
+            if (message := expectation.failure(count))
+        ]
         if failures:
-            raise AssertionError(f'in {self.path}:\n' + '\n'.join(failures))
+            raise AssertionError(f'in {self._source}:\n' + '\n'.join(failures))
+
+    def _add(
+        self, predicate: Callable[[str], bool], description: str, times: Optional[int]
+    ) -> None:
+        self._expectations.append(_Expectation(predicate, description, times))
+
+    def _expectations_to_check(self) -> list[_Expectation]:
+        return list(self._expectations)
+
+
+class SuccessLogBatch(LogBatch):
+    """A batch that also requires the log to contain no errors or warnings."""
+
+    def __init__(
+        self, source: LineProvider, error_pattern: str = DEFAULT_ERROR_PATTERN
+    ):
+        super().__init__(source, error_pattern)
+        self.assert_no_errors()
+
+
+class FailureLogBatch(LogBatch):
+    """
+    A batch for unhappy paths, normally used on stderr.
+
+    With only_expected, every error line must also match one of the expectations.
+    """
+
+    def __init__(
+        self,
+        source: LineProvider,
+        only_expected: bool = False,
+        error_pattern: str = DEFAULT_ERROR_PATTERN,
+    ):
+        super().__init__(source, error_pattern)
+        self._only_expected = only_expected
+
+    def _expectations_to_check(self) -> list[_Expectation]:
+        expectations = super()._expectations_to_check()
+        if not self._only_expected:
+            return expectations
+
+        error = re.compile(self._error_pattern)
+        expected = [expectation.predicate for expectation in expectations]
+        unexpected = _Expectation(
+            lambda line: error.search(line) is not None
+            and not any(predicate(line) for predicate in expected),
+            'unexpected error line',
+            times=0,
+        )
+        return [*expectations, unexpected]
+
+
+class LogAssertions:
+    """
+    Entry point for assertions over a line provider.
+
+    Single assertions are checked immediately; batch factories return context
+    managers that check everything once, on exit.
+
+        log = LogAssertions(LogFile(path))
+        log.assert_line('node started')
+        with log.success_batch() as batch:
+            batch.assert_contains('packet', times=2)
+    """
+
+    def __init__(
+        self, source: LineProvider, error_pattern: str = DEFAULT_ERROR_PATTERN
+    ):
+        self._source = source
+        self._error_pattern = error_pattern
+
+    def assert_line(self, expected: str, times: Optional[int] = None) -> None:
+        with self.batch() as batch:
+            batch.assert_line(expected, times)
+
+    def assert_contains(self, substring: str, times: Optional[int] = None) -> None:
+        with self.batch() as batch:
+            batch.assert_contains(substring, times)
+
+    def assert_matches(self, pattern: str, times: Optional[int] = None) -> None:
+        with self.batch() as batch:
+            batch.assert_matches(pattern, times)
+
+    def assert_no_errors(self, pattern: Optional[str] = None) -> None:
+        with self.batch() as batch:
+            batch.assert_no_errors(pattern)
+
+    def batch(self) -> LogBatch:
+        return LogBatch(self._source, self._error_pattern)
+
+    def success_batch(self) -> SuccessLogBatch:
+        return SuccessLogBatch(self._source, self._error_pattern)
+
+    def failure_batch(self, only_expected: bool = False) -> FailureLogBatch:
+        return FailureLogBatch(self._source, only_expected, self._error_pattern)
