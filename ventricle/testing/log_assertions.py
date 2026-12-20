@@ -34,7 +34,7 @@ class LogFile:
         return str(self.path)
 
 
-@dataclass(frozen=True)
+@dataclass
 class _Expectation:
     """A condition on lines and how many lines must satisfy it."""
 
