@@ -22,6 +22,8 @@ namespace vcle::config::identifiers {
 
 	/// Holder for device definitions.
 	inline constexpr std::string_view devices = @DEVICES@;
+	/// Holder for a node's network device definitions.
+	inline constexpr std::string_view netDevices = @NET_DEVICES@;
 	/// Holder for channel definitions.
 	inline constexpr std::string_view channels = @CHANNELS@;
 	/// Holder for general object definitions.

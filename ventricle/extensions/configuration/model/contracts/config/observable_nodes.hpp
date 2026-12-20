@@ -12,6 +12,7 @@
 #include <string>
 
 #include <ns3/ptr.h>
+#include <ns3/simple-ref-count.h>
 
 namespace vcle::config {
 
@@ -23,8 +24,9 @@ namespace vcle::config {
 	 *
 	 * Access is confined to the simulator thread. Returned @ref ns3::Ptr values retain nodes independently of the collection's lifetime. The
 	 * collection must outlive its generators and must not change structurally during traversal.
+	 * Construct derived instances with @ref ns3::Create and retain them with @ref ns3::Ptr. Derived implementations share this reference count.
 	 */
-	class IObservableNodes {
+	class IObservableNodes : public ns3::SimpleRefCount<IObservableNodes> {
 	public:
 		virtual ~IObservableNodes() = default;
 

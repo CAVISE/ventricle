@@ -1,9 +1,10 @@
 """Provide persistent test artifact paths grouped by program."""
 
+from collections.abc import Generator
 from contextlib import contextmanager
 from functools import cached_property, lru_cache
 from pathlib import Path
-from typing import Final, Generator, Literal
+from typing import Final, Literal
 
 from loguru import logger
 

@@ -1,5 +1,15 @@
 """Common facilities for Ventricle integration tests."""
 
+from .ascii_trace import (
+    AsciiTraceParser,
+    EventPredicate,
+    PacketChunk,
+    TraceContext,
+    TraceEvent,
+    TraceEventType,
+    TraceLog,
+    TraceParser,
+)
 from .async_executor import AsyncExector
 from .layout import FilesystemLayout, ProgramIOLayout
 from .log_assertions import (
@@ -13,14 +23,22 @@ from .log_assertions import (
 )
 
 __all__ = [
-    'AsyncExector',
-    'FilesystemLayout',
-    'ProgramIOLayout',
     'DEFAULT_ERROR_PATTERN',
+    'AsciiTraceParser',
+    'AsyncExector',
+    'EventPredicate',
     'FailureLogBatch',
+    'FilesystemLayout',
     'LineProvider',
     'LogAssertions',
     'LogBatch',
     'LogFile',
+    'PacketChunk',
+    'ProgramIOLayout',
     'SuccessLogBatch',
+    'TraceContext',
+    'TraceEvent',
+    'TraceEventType',
+    'TraceLog',
+    'TraceParser',
 ]
