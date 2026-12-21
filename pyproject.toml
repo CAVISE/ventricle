@@ -2,7 +2,7 @@
 skip-string-normalization = true
 line-length = 88
 target-version = ["py310"]
-extend-exclude = '/(subprojects|build[^/]*|\.venv)/'
+force-exclude = '/(subprojects|build[^/]*|\.venv)/'
 
 [tool.ruff]
 line-length = 88
