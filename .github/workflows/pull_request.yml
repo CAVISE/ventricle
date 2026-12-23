@@ -17,15 +17,65 @@ concurrency:
 
 jobs:
   clang-format:
-    uses: CAVISE/pipelines/.github/workflows/cpp-clang-format.yml@main
-    with:
-      container-image: ghcr.io/cavise/ventricle-ci:v1.0
+    name: clang-format
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    container:
+      image: ghcr.io/cavise/ventricle-ci:v1.0
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check changed C and C++ files
+        shell: bash
+        env:
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          DIFF_SEPARATOR: ${{ github.event_name == 'pull_request' && '...' || '..' }}
+        run: |
+          git diff --no-color -U0 --diff-filter=ACMR \
+            "${DIFF_BASE}${DIFF_SEPARATOR}HEAD" -- ventricle/ |
+            clang-format-diff.py -p1 -style=file \
+              -iregex '.*\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$'
 
   clang-tidy:
-    uses: CAVISE/pipelines/.github/workflows/cpp-meson-clang-tidy.yml@main
-    with:
-      container-image: ghcr.io/cavise/ventricle-ci:v1.0
-      prepare-ns3: true
+    name: clang-tidy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    container:
+      image: ghcr.io/cavise/ventricle-ci:v1.0
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Lint changed C++ files
+        shell: bash
+        env:
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          DIFF_SEPARATOR: ${{ github.event_name == 'pull_request' && '...' || '..' }}
+        run: |
+          patch="$RUNNER_TEMP/clang-tidy.diff"
+          git diff --no-color -U0 --diff-filter=ACMR \
+            "${DIFF_BASE}${DIFF_SEPARATOR}HEAD" -- ventricle/ > "$patch"
+          if [[ ! -s "$patch" ]]; then
+            exit 0
+          fi
+          meson setup build
+          meson compile -C build ns3-configure
+          clang-tidy-diff.py -p1 -path build < "$patch"
 
   black:
     uses: CAVISE/pipelines/.github/workflows/python-black.yml@main
