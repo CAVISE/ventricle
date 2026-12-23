@@ -17,19 +17,22 @@ concurrency:
 
 jobs:
   clang-format:
-    name: clang-format / format-check
+    name: clang-format
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
+    container:
+      image: ghcr.io/cavise/ventricle-ci:v1.0
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Install clang-format
-        run: python -m pip install clang-format==22.1.8
+
       - name: Check changed C and C++ files
         shell: bash
         env:
@@ -45,35 +48,34 @@ jobs:
     name: clang-tidy
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    container:
+      image: ghcr.io/cavise/ventricle-ci:v1.0
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Lint the Ventricle diff
+      - name: Lint changed C++ files
         shell: bash
         env:
           DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
           DIFF_SEPARATOR: ${{ github.event_name == 'pull_request' && '...' || '..' }}
         run: |
           patch="$RUNNER_TEMP/clang-tidy.diff"
-          git diff --no-color --no-ext-diff -U0 --diff-filter=ACMR \
+          git diff --no-color -U0 --diff-filter=ACMR \
             "${DIFF_BASE}${DIFF_SEPARATOR}HEAD" -- ventricle/ > "$patch"
           if [[ ! -s "$patch" ]]; then
-            echo "No changes under ventricle/"
             exit 0
           fi
-
-          docker build -t ventricle-ci:local .github/containers/ci
-          docker run --rm --user "$(id -u):$(id -g)" \
-            --volume "$PWD:/workspace" --workdir /workspace \
-            --volume "$patch:/changes.diff:ro" \
-            ventricle-ci:local bash -eu -c '
-              meson setup build
-              meson compile -C build ns3-configure
-              clang-tidy-diff.py -p1 -path build < /changes.diff
-            '
+          meson setup build
+          meson compile -C build ns3-configure
+          clang-tidy-diff.py -p1 -path build < "$patch"
 
   black:
     uses: CAVISE/pipelines/.github/workflows/python-black.yml@main
