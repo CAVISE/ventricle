@@ -11,7 +11,7 @@ TEST(StringErrorInfo, OwnsMessageWhenSourceStringChanges) {
 	auto error = StringErrorInfo::create(message);
 	message.clear();
 
-	EXPECT_TRUE(static_cast<bool>(error));
+	EXPECT_TRUE(error);
 	bool visited = false;
 	error.handle([&](const StringErrorInfo& info) {
 		visited = true;
@@ -24,7 +24,7 @@ TEST(StringErrorInfo, FormatsMessageWhenArgumentsAreProvided) {
 	const std::string name = "feature";
 	auto error = StringErrorInfo::create("missing {} at index {:02}", name, 7);
 
-	EXPECT_TRUE(static_cast<bool>(error));
+	EXPECT_TRUE(error);
 	bool visited = false;
 	error.handle([&](const StringErrorInfo& info) {
 		visited = true;
@@ -36,13 +36,13 @@ TEST(StringErrorInfo, FormatsMessageWhenArgumentsAreProvided) {
 TEST(StringErrorInfo, PreservesBracesWhenLiteralHasNoFormatArguments) {
 	auto error = StringErrorInfo::create("missing {} at {index}");
 
-	EXPECT_TRUE(static_cast<bool>(error));
+	EXPECT_TRUE(error);
 	error.handle([](const StringErrorInfo& info) { EXPECT_EQ(info.string(), "missing {} at {index}"); });
 }
 
 TEST(StringErrorInfo, ReturnsFailureWhenMessageIsEmpty) {
 	auto error = StringErrorInfo::create("");
 
-	EXPECT_TRUE(static_cast<bool>(error));
+	EXPECT_TRUE(error);
 	error.handle([](const StringErrorInfo& info) { EXPECT_TRUE(info.string().empty()); });
 }
